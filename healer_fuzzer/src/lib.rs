@@ -186,8 +186,12 @@ pub fn boot(mut config: Config) -> anyhow::Result<()> {
     let exec_config = config.exec_config.take().unwrap();
     config.exec_config = Some(exec_config.clone()); // clear the shm
     let mut executor = ExecutorHandle::with_config(exec_config);
-    spawn_syz(&remote_exec_path, &mut qemu, &mut executor, &config)
-        .context("failed to spawn executor for fuzzer-0")?;
+    if let Err(e) = spawn_syz(&remote_exec_path, &mut qemu, &mut executor, &config) {
+        // retry once via the same recovery path reboot_vm() uses
+        log::warn!("initial spawn failed ({e:#}), retrying via reboot-recovery path");
+        prepare_exec_env(&mut config, &mut qemu, &mut executor)
+            .context("failed to spawn executor for fuzzer-0 (after retry)")?;
+    }
     log::info!("ok, fuzzer-0 should be ready");
 
     setup_signal_handler();
