@@ -514,8 +514,14 @@ impl Fuzzer {
 
     #[inline]
     fn reboot_vm(&mut self) -> anyhow::Result<()> {
-        let ret = prepare_exec_env(&mut self.config, &mut self.qemu, &mut self.executor)
-            .context("failed to reboot");
+        // retry_exec: a fresh VM can die moments after boot (host contention,
+        // -no-reboot on a stray panic) before we finish attaching; C1 hits this
+        // path on almost every exec, so one failure here used to kill the whole
+        // process instead of just re-booting.
+        let ret = retry_exec(|| {
+            prepare_exec_env(&mut self.config, &mut self.qemu, &mut self.executor)
+        })
+        .context("failed to reboot");
         self.last_reboot = Instant::now();
         ret
     }
