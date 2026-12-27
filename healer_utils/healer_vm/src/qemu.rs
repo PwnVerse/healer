@@ -454,6 +454,17 @@ fn build_qemu_command(conf: &QemuConfig) -> (Command, PortGuard) {
 
     let smp = vec!["-smp".to_string(), conf.qemu_smp.to_string()];
 
+    let mut numa = Vec::new();
+    if arch == "amd64" && conf.qemu_smp == 2 {
+        let node_mem = conf.qemu_mem / 2;
+        for node in 0..2 {
+            numa.push("-object".to_string());
+            numa.push(format!("memory-backend-ram,id=node{}_mem,size={}M", node, node_mem));
+            numa.push("-numa".to_string());
+            numa.push(format!("node,nodeid={},cpus={},memdev=node{}_mem", node, node, node));
+        }
+    }
+
     let ssh_fwd_port = get_free_port().unwrap(); // TODO find a free port.
     let net = vec![
         "-device".to_string(),
@@ -522,6 +533,7 @@ fn build_qemu_command(conf: &QemuConfig) -> (Command, PortGuard) {
         .args(&arch_args)
         .args(&mem)
         .args(&smp)
+        .args(&numa)
         .args(&net)
         .args(&image)
         .args(&append_args)
